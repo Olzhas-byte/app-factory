@@ -1,0 +1,35 @@
+name: Screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App repository name
+        required: true
+      languages:
+        description: Languages, space separated
+        default: en ru
+      screens:
+        description: Demo screens, space separated
+        default: list detail recorder setup
+
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/${{ inputs.app }}
+          path: app
+          token: ${{ secrets.APPS_TOKEN || github.token }}
+      - name: Take screenshots
+        env:
+          LANGUAGES: ${{ inputs.languages }}
+          SCREENS: ${{ inputs.screens }}
+        run: bash scripts/screenshots.sh app "$RUNNER_TEMP/shots" "$LANGUAGES" "$SCREENS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/shots
