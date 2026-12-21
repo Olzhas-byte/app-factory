@@ -1,0 +1,20 @@
+# Reusable: every app repository calls this from its own ci.yml.
+name: App CI
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: Olzhas-byte/app-factory
+          path: .factory
+      - run: bash .factory/scripts/build-app.sh .

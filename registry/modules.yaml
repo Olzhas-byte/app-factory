@@ -1,45 +1,57 @@
-# Каталог готовых модулей. Claude выбирает из него по SPEC.md приложения.
-# status: stable = собран и проверен на CI; draft = написан, но ещё не прошёл сборку.
-# Нового модуля нет в списке — сначала пишем его в Packages/FactoryKit, потом добавляем сюда.
+# Каталог готовых модулей. Короткий: его можно читать целиком.
+# Полная инструкция модуля — в docs. Открывать её только для модулей, выбранных под приложение.
+# status: stable = собран на CI и проверен в выпущенном приложении;
+#         built  = собран на CI, в живом приложении ещё не проверен;
+#         draft  = написан, CI не проходил.
 
 modules:
   - id: core
     product: FactoryCore
-    status: draft
+    status: built
     use_when: всегда
     gives: AppConfig (название, ссылки, почта поддержки, версия), Log
+    docs: docs/modules/core.md
 
   - id: analytics
     product: FactoryAnalytics
-    status: draft
+    status: built
     use_when: всегда
-    gives: Analytics.shared.track(...), протокол AnalyticsProvider, вывод событий в лог
-    notes: Сторонний сервис подключается отдельным провайдером, код приложения не меняется.
+    gives: Analytics.shared.track, протокол AnalyticsProvider, вывод событий в лог
+    docs: docs/modules/analytics.md
 
   - id: design
     product: FactoryDesign
-    status: draft
+    status: built
     use_when: всегда
-    gives: Theme и пресеты, .theme(), кнопки .factoryPrimary / .factorySecondary, .factoryCard(), .factoryScreen()
+    gives: Theme и четыре пресета, кнопки, карточка, фон экрана
+    docs: docs/modules/design.md
 
   - id: onboarding
     product: FactoryOnboarding
-    status: draft
+    status: built
     use_when: приложению нужно объяснить себя на первом запуске
-    gives: OnboardingView со страницами (иконка, заголовок, текст)
+    gives: листаемый онбординг (иконка, заголовок, текст)
+    docs: docs/modules/onboarding.md
 
   - id: purchases
     product: FactoryPurchases
-    status: draft
+    status: built
     use_when: есть подписка или разовая покупка
-    gives: PurchaseStore (StoreKit 2, без сервера), PaywallView
-    needs: продукты, созданные в App Store Connect; ссылки на Terms и Privacy в AppConfig
+    gives: PurchaseStore на StoreKit 2 без сервера, PaywallView
+    docs: docs/modules/purchases.md
 
-# Очередь: что писать следующим, когда понадобится первому приложению.
+# Чего ещё нет. Пишется, когда понадобится первому приложению, и забирается в фабрику навыком harvest.
 planned:
-  - storage      # SwiftData-обёртка и настройки
-  - ai           # клиент к LLM через свой прокси, ключ не лежит в приложении
-  - voice        # запись и распознавание речи
-  - camera       # съёмка и выбор фото
-  - notifications
-  - settings     # экран настроек: поддержка, оценка, ссылки, восстановление покупок
+  - auth           # вход через Apple, регистрация
+  - storage        # SwiftData и настройки, iCloud
+  - ai             # клиент к LLM через свой прокси, ключ не лежит в приложении
+  - vision         # распознавание и генерация изображений
+  - camera         # съёмка и выбор фото
+  - voice          # распознавание и синтез речи
+  - notifications  # push и локальные
+  - settings       # экран настроек: поддержка, оценка, ссылки, восстановление покупок
+  - networking     # работа с API
+  - localization
+  - widgets
+  - revenuecat     # альтернатива purchases с аналитикой выручки
+  - screens        # шаблоны экранов, варианты онбординга и пейвола, анимации

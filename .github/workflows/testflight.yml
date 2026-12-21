@@ -1,11 +1,16 @@
+# Uploads one app to TestFlight. Signing secrets live only in this repository;
+# the app repository is checked out by name.
 name: TestFlight
 
 on:
   workflow_dispatch:
     inputs:
       app:
-        description: "Folder name in apps/"
+        description: "App repository name, for example ExpenseVoice"
         required: true
+      ref:
+        description: "Branch or tag of the app repository"
+        default: main
       bootstrap:
         description: "First upload of this app: create its signing certificate and profile"
         type: boolean
@@ -22,7 +27,13 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/${{ inputs.app }}
+          ref: ${{ inputs.ref }}
+          path: app
+          token: ${{ secrets.APPS_TOKEN || github.token }}
       - run: command -v xcodegen >/dev/null || brew install xcodegen
       - env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -33,5 +44,4 @@ jobs:
           MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_BOOTSTRAP: ${{ inputs.bootstrap }}
-          APP: ${{ inputs.app }}
-        run: fastlane beta app:"$APP"
+        run: fastlane beta app_dir:"$GITHUB_WORKSPACE/app"

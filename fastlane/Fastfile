@@ -3,13 +3,15 @@ require "yaml"
 default_platform(:ios)
 
 platform :ios do
-  desc "Build apps/<app> and upload it to TestFlight. Usage: fastlane beta app:Name"
+  desc "Build the app in app_dir and upload it to TestFlight. Usage: fastlane beta app_dir:/path/to/app"
   lane :beta do |options|
-    app = options[:app] or UI.user_error!("Pass app:<folder name in apps/>")
-    app_dir = File.expand_path("../apps/#{app}", __dir__)
-    UI.user_error!("No such app: #{app_dir}") unless Dir.exist?(app_dir)
+    app_dir = options[:app_dir] or UI.user_error!("Pass app_dir:<path to the app project>")
+    app_dir = File.expand_path(app_dir)
+    UI.user_error!("No app.yaml in #{app_dir}") unless File.exist?(File.join(app_dir, "app.yaml"))
 
-    bundle_id = YAML.load_file(File.join(app_dir, "app.yaml")).fetch("bundle_id")
+    passport = YAML.load_file(File.join(app_dir, "app.yaml"))
+    app = passport.fetch("name")
+    bundle_id = passport.fetch("bundle_id")
     team_id = ENV.fetch("APPLE_TEAM_ID")
     project = File.join(app_dir, "#{app}.xcodeproj")
 
@@ -47,7 +49,7 @@ platform :ios do
       project: project,
       scheme: app,
       export_method: "app-store",
-      output_directory: File.expand_path("../build", __dir__),
+      output_directory: File.join(app_dir, "build"),
       xcargs: "CURRENT_PROJECT_VERSION=#{build_number}"
     )
 

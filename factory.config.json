@@ -1,3 +1,5 @@
 {
-  "bundlePrefix": "com.olzhasbyte"
+  "bundlePrefix": "com.olzhasbyte",
+  "factoryRepo": "Olzhas-byte/app-factory",
+  "kitVersion": "0.1.0"
 }

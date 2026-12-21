@@ -10,7 +10,8 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
 packages:
   FactoryKit:
-    path: ../../Packages/FactoryKit
+    url: https://github.com/__FACTORY_REPO__
+    exactVersion: __KIT_VERSION__
 targets:
   __APP_NAME__:
     type: application

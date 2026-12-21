@@ -3,6 +3,7 @@ name: __APP_NAME__
 display_name: "__DISPLAY_NAME__"
 bundle_id: __BUNDLE_ID__
 design: minimal
+factory_kit: __KIT_VERSION__
 modules:
   - core
   - analytics

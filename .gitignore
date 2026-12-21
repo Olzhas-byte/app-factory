@@ -1,11 +1,7 @@
-# Generated on CI by XcodeGen
-*.xcodeproj
-apps/*/Config/Info.plist
-
-# Build output
 .build/
 DerivedData/
 build/
+*.xcodeproj
 *.ipa
 *.xcarchive
 *.dSYM.zip

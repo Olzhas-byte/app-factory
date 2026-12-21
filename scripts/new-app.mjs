@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// Creates apps/<Name> from templates/app.
-// Usage: node scripts/new-app.mjs <Name> [--display "Display Name"] [--bundle-id com.example.name] [--out <dir>]
+// Scaffolds a standalone app project from templates/app.
+// Usage: node scripts/new-app.mjs <Name> [--display "Display Name"] [--bundle-id com.example.name]
+//                                        [--out <dir>] [--local-kit <path to this repository>]
+// Without --out the project is created next to this repository, in ../<Name>.
+// --local-kit makes the app use FactoryKit from a folder instead of a pinned release (CI uses it).
 import { cpSync, existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +29,8 @@ if (!name || !/^[A-Z][A-Za-z0-9]*$/.test(name)) {
 const config = JSON.parse(readFileSync(join(root, "factory.config.json"), "utf8"));
 const displayName = option("--display") ?? name;
 const bundleId = option("--bundle-id") ?? `${config.bundlePrefix}.${name.toLowerCase()}`;
-const target = resolve(root, option("--out") ?? join("apps", name));
+const target = resolve(option("--out") ?? join(root, "..", name));
+const localKit = option("--local-kit");
 
 if (!/^[A-Za-z0-9.-]+$/.test(bundleId)) {
   fail(`Bundle id may contain only letters, digits, dots and hyphens: ${bundleId}`);
@@ -42,6 +46,8 @@ const replacements = [
   ["__APP_NAME__", name],
   ["__DISPLAY_NAME__", displayName],
   ["__BUNDLE_ID__", bundleId],
+  ["__FACTORY_REPO__", config.factoryRepo],
+  ["__KIT_VERSION__", config.kitVersion],
 ];
 
 function substitute(text) {
@@ -65,5 +71,18 @@ function walk(directory) {
 }
 
 walk(target);
+
+if (localKit) {
+  const projectPath = join(target, "project.yml");
+  const project = readFileSync(projectPath, "utf8");
+  const pinned = /    url: .*\n    exactVersion: .*\n/;
+  if (!pinned.test(project)) {
+    fail("project.yml has no pinned FactoryKit entry to replace");
+  }
+  const kitPath = resolve(localKit).split("\\").join("/");
+  writeFileSync(projectPath, project.replace(pinned, `    path: ${kitPath}\n`));
+}
+
 console.log(`Created ${target}`);
 console.log(`Bundle id: ${bundleId}`);
+console.log(localKit ? `FactoryKit: local ${resolve(localKit)}` : `FactoryKit: ${config.kitVersion}`);
