@@ -11,10 +11,6 @@ on:
       ref:
         description: "Branch or tag of the app repository"
         default: main
-      bootstrap:
-        description: "First upload of this app: create its signing certificate and profile"
-        type: boolean
-        default: false
 
 concurrency:
   group: testflight-${{ inputs.app }}
@@ -40,8 +36,6 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
-          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          MATCH_BOOTSTRAP: ${{ inputs.bootstrap }}
+          DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
         run: fastlane beta app_dir:"$GITHUB_WORKSPACE/app"

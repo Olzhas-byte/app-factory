@@ -1,3 +1,5 @@
+require "base64"
+require "tmpdir"
 require "yaml"
 
 default_platform(:ios)
@@ -22,15 +24,25 @@ platform :ios do
       is_key_content_base64: true
     )
 
+    # Temporary keychain; sets MATCH_KEYCHAIN_NAME and MATCH_KEYCHAIN_PASSWORD.
     setup_ci
 
-    match(
-      type: "appstore",
+    certificate = File.join(Dir.tmpdir, "dist.p12")
+    File.binwrite(certificate, Base64.decode64(ENV.fetch("DIST_CERT_P12")))
+    import_certificate(
+      certificate_path: certificate,
+      certificate_password: ENV.fetch("DIST_CERT_PASSWORD"),
+      keychain_name: ENV.fetch("MATCH_KEYCHAIN_NAME"),
+      keychain_password: ENV.fetch("MATCH_KEYCHAIN_PASSWORD")
+    )
+
+    # Creates the App Store profile for this bundle id on first run, downloads it afterwards.
+    get_provisioning_profile(
       app_identifier: bundle_id,
       team_id: team_id,
-      git_url: ENV.fetch("MATCH_GIT_URL"),
-      readonly: ENV["MATCH_BOOTSTRAP"] != "true"
+      output_path: Dir.tmpdir
     )
+    profile_name = lane_context[SharedValues::SIGH_NAME]
 
     Dir.chdir(app_dir) { sh("xcodegen", "generate") }
 
@@ -40,7 +52,7 @@ platform :ios do
       team_id: team_id,
       bundle_identifier: bundle_id,
       code_sign_identity: "Apple Distribution",
-      profile_name: lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING][bundle_id]
+      profile_name: profile_name
     )
 
     build_number = latest_testflight_build_number(app_identifier: bundle_id, initial_build_number: 0) + 1
@@ -49,6 +61,7 @@ platform :ios do
       project: project,
       scheme: app,
       export_method: "app-store",
+      export_options: { provisioningProfiles: { bundle_id => profile_name } },
       output_directory: File.join(app_dir, "build"),
       xcargs: "CURRENT_PROJECT_VERSION=#{build_number}"
     )
