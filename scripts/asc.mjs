@@ -174,6 +174,105 @@ const commands = {
     }
   },
 
+  // Fills the store page of an app from <app dir>/store/listing.json: categories,
+  // names, descriptions, keywords, URLs, age rating (nothing objectionable), content rights.
+  async listing(appDir) {
+    if (!appDir) fail("Usage: listing <app directory>");
+    const config = loadConfig();
+    const listing = JSON.parse(readFileSync(join(resolve(appDir), "store", "listing.json"), "utf8"));
+    const identifier = readFileSync(join(resolve(appDir), "app.yaml"), "utf8").match(/^bundle_id: *(.+)$/m)[1].trim();
+    const limits = { name: 30, subtitle: 30, keywords: 100, promotionalText: 170, description: 4000 };
+    for (const [locale, text] of Object.entries(listing.locales)) {
+      for (const [field, limit] of Object.entries(limits)) {
+        if ((text[field] ?? "").length > limit) fail(`${locale} ${field}: ${text[field].length} characters, limit ${limit}`);
+      }
+    }
+
+    const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
+    const app = apps.data.find((item) => item.attributes.bundleId === identifier);
+    if (!app) fail(`No app record for ${identifier}`);
+
+    await api(config, "PATCH", `/v1/apps/${app.id}`, {
+      data: { type: "apps", id: app.id, attributes: { contentRightsDeclaration: "DOES_NOT_USE_THIRD_PARTY_CONTENT" } },
+    });
+
+    const infos = await api(config, "GET", `/v1/apps/${app.id}/appInfos?include=appInfoLocalizations`);
+    const info = infos.data.find((item) => item.attributes.state !== "READY_FOR_DISTRIBUTION") ?? infos.data[0];
+    const category = (id) => ({ data: { type: "appCategories", id } });
+    await api(config, "PATCH", `/v1/appInfos/${info.id}`, {
+      data: {
+        type: "appInfos",
+        id: info.id,
+        relationships: {
+          primaryCategory: category(listing.category),
+          ...(listing.secondaryCategory ? { secondaryCategory: category(listing.secondaryCategory) } : {}),
+        },
+      },
+    });
+    const infoLocalizations = (infos.included ?? []).filter((item) => item.type === "appInfoLocalizations");
+
+    const versions = await api(config, "GET", `/v1/apps/${app.id}/appStoreVersions?include=appStoreVersionLocalizations`);
+    const version = versions.data.find((item) => item.attributes.appStoreState === "PREPARE_FOR_SUBMISSION");
+    if (!version) fail("No version in Prepare for Submission");
+    await api(config, "PATCH", `/v1/appStoreVersions/${version.id}`, {
+      data: {
+        type: "appStoreVersions",
+        id: version.id,
+        attributes: { versionString: listing.version, copyright: config.copyright ?? null, releaseType: "AFTER_APPROVAL" },
+      },
+    });
+
+    for (const [locale, text] of Object.entries(listing.locales)) {
+      const infoAttributes = { name: text.name, subtitle: text.subtitle, privacyPolicyUrl: listing.privacyPolicyUrl };
+      const existingInfo = infoLocalizations.find((item) => item.attributes.locale === locale);
+      if (existingInfo) {
+        await api(config, "PATCH", `/v1/appInfoLocalizations/${existingInfo.id}`, {
+          data: { type: "appInfoLocalizations", id: existingInfo.id, attributes: infoAttributes },
+        });
+      } else {
+        await api(config, "POST", "/v1/appInfoLocalizations", {
+          data: {
+            type: "appInfoLocalizations",
+            attributes: { locale, ...infoAttributes },
+            relationships: { appInfo: { data: { type: "appInfos", id: info.id } } },
+          },
+        });
+      }
+
+      const versionAttributes = {
+        description: text.description,
+        keywords: text.keywords,
+        promotionalText: text.promotionalText,
+        supportUrl: listing.supportUrl,
+        marketingUrl: listing.marketingUrl ?? null,
+      };
+      // Adding a language to the app info also creates the version page for it, so look again.
+      const current = await api(config, "GET", `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`);
+      const existingVersion = current.data.find((item) => item.attributes.locale === locale);
+      if (existingVersion) {
+        await api(config, "PATCH", `/v1/appStoreVersionLocalizations/${existingVersion.id}`, {
+          data: { type: "appStoreVersionLocalizations", id: existingVersion.id, attributes: versionAttributes },
+        });
+      } else {
+        await api(config, "POST", "/v1/appStoreVersionLocalizations", {
+          data: {
+            type: "appStoreVersionLocalizations",
+            attributes: { locale, ...versionAttributes },
+            relationships: { appStoreVersion: { data: { type: "appStoreVersions", id: version.id } } },
+          },
+        });
+      }
+      console.log(`Listing saved: ${locale}`);
+    }
+  },
+
+  // Any API call, for exploring: raw GET /v1/apps, raw PATCH /v1/... body.json
+  async raw(method, path, bodyFile) {
+    if (!method || !path) fail("Usage: raw <METHOD> <path> [body.json]");
+    const body = bodyFile ? JSON.parse(readFileSync(bodyFile, "utf8")) : undefined;
+    console.log(JSON.stringify(await api(loadConfig(), method, path, body), null, 1));
+  },
+
   async secrets() {
     const config = loadConfig();
     const values = {
