@@ -12,6 +12,11 @@ if [ -z "$name" ]; then
   exit 1
 fi
 
+# An app may fetch what it cannot keep in its repository (prebuilt frameworks and the like).
+if [ -f scripts/prepare.sh ]; then
+  bash scripts/prepare.sh
+fi
+
 command -v xcodegen >/dev/null || brew install xcodegen
 xcodebuild -version
 xcodegen generate

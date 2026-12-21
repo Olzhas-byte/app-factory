@@ -16,6 +16,11 @@ name="$(sed -n 's/^name: *//p' app.yaml | head -1)"
 bundle_id="$(sed -n 's/^bundle_id: *//p' app.yaml | head -1)"
 derived="${RUNNER_TEMP:-/tmp}/ShotsDerivedData"
 
+# An app may fetch what it cannot keep in its repository (prebuilt frameworks and the like).
+if [ -f scripts/prepare.sh ]; then
+  bash scripts/prepare.sh
+fi
+
 command -v xcodegen >/dev/null || brew install xcodegen
 xcodegen generate
 

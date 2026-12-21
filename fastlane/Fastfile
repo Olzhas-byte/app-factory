@@ -44,7 +44,11 @@ platform :ios do
     )
     profile_name = lane_context[SharedValues::SIGH_NAME]
 
-    Dir.chdir(app_dir) { sh("xcodegen", "generate") }
+    Dir.chdir(app_dir) do
+      # An app may fetch what it cannot keep in its repository.
+      sh("bash", "scripts/prepare.sh") if File.exist?("scripts/prepare.sh")
+      sh("xcodegen", "generate")
+    end
 
     update_code_signing_settings(
       path: project,

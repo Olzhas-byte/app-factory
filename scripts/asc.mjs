@@ -11,8 +11,8 @@
 //   node scripts/asc.mjs builds <id>              uploaded builds and their state
 //   node scripts/asc.mjs secrets                  push everything to the factory repo as secrets
 import { execFileSync } from "node:child_process";
-import { createPrivateKey, randomBytes, sign } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, createPrivateKey, randomBytes, sign } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -263,6 +263,70 @@ const commands = {
         });
       }
       console.log(`Listing saved: ${locale}`);
+    }
+  },
+
+  // Uploads store screenshots. Files are named <language>-<order>-<screen>.png, as
+  // scripts/screenshots.sh writes them; every language replaces its whole 6.9" set.
+  async screenshots(identifier, directory, displayType = "APP_IPHONE_67") {
+    if (!identifier || !directory) fail("Usage: screenshots <bundle id> <directory> [display type]");
+    const config = loadConfig();
+    const locales = { en: "en-US", ru: "ru" };
+    const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
+    const app = apps.data.find((item) => item.attributes.bundleId === identifier);
+    if (!app) fail(`No app record for ${identifier}`);
+    const versions = await api(config, "GET", `/v1/apps/${app.id}/appStoreVersions`);
+    const version = versions.data.find((item) => item.attributes.appStoreState === "PREPARE_FOR_SUBMISSION");
+    if (!version) fail("No version in Prepare for Submission");
+    const localizations = await api(config, "GET", `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`);
+    const files = readdirSync(resolve(directory)).filter((name) => name.endsWith(".png")).sort();
+
+    for (const localization of localizations.data) {
+      const language = Object.keys(locales).find((key) => locales[key] === localization.attributes.locale);
+      const mine = files.filter((name) => name.startsWith(`${language}-`));
+      if (mine.length === 0) continue;
+
+      const sets = await api(config, "GET", `/v1/appStoreVersionLocalizations/${localization.id}/appScreenshotSets`);
+      for (const old of sets.data.filter((item) => item.attributes.screenshotDisplayType === displayType)) {
+        await api(config, "DELETE", `/v1/appScreenshotSets/${old.id}`);
+      }
+      const set = await api(config, "POST", "/v1/appScreenshotSets", {
+        data: {
+          type: "appScreenshotSets",
+          attributes: { screenshotDisplayType: displayType },
+          relationships: {
+            appStoreVersionLocalization: { data: { type: "appStoreVersionLocalizations", id: localization.id } },
+          },
+        },
+      });
+
+      for (const name of mine) {
+        const bytes = readFileSync(join(resolve(directory), name));
+        const reserved = await api(config, "POST", "/v1/appScreenshots", {
+          data: {
+            type: "appScreenshots",
+            attributes: { fileName: name, fileSize: bytes.length },
+            relationships: { appScreenshotSet: { data: { type: "appScreenshotSets", id: set.data.id } } },
+          },
+        });
+        for (const part of reserved.data.attributes.uploadOperations) {
+          const headers = Object.fromEntries(part.requestHeaders.map((header) => [header.name, header.value]));
+          const response = await fetch(part.url, {
+            method: part.method,
+            headers,
+            body: bytes.subarray(part.offset, part.offset + part.length),
+          });
+          if (!response.ok) fail(`Upload of ${name} failed: ${response.status}`);
+        }
+        await api(config, "PATCH", `/v1/appScreenshots/${reserved.data.id}`, {
+          data: {
+            type: "appScreenshots",
+            id: reserved.data.id,
+            attributes: { uploaded: true, sourceFileChecksum: createHash("md5").update(bytes).digest("hex") },
+          },
+        });
+        console.log(`Uploaded ${name} -> ${localization.attributes.locale}`);
+      }
     }
   },
 
