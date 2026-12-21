@@ -1,0 +1,59 @@
+require "yaml"
+
+default_platform(:ios)
+
+platform :ios do
+  desc "Build apps/<app> and upload it to TestFlight. Usage: fastlane beta app:Name"
+  lane :beta do |options|
+    app = options[:app] or UI.user_error!("Pass app:<folder name in apps/>")
+    app_dir = File.expand_path("../apps/#{app}", __dir__)
+    UI.user_error!("No such app: #{app_dir}") unless Dir.exist?(app_dir)
+
+    bundle_id = YAML.load_file(File.join(app_dir, "app.yaml")).fetch("bundle_id")
+    team_id = ENV.fetch("APPLE_TEAM_ID")
+    project = File.join(app_dir, "#{app}.xcodeproj")
+
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_content: ENV.fetch("ASC_KEY_CONTENT"),
+      is_key_content_base64: true
+    )
+
+    setup_ci
+
+    match(
+      type: "appstore",
+      app_identifier: bundle_id,
+      team_id: team_id,
+      git_url: ENV.fetch("MATCH_GIT_URL"),
+      readonly: ENV["MATCH_BOOTSTRAP"] != "true"
+    )
+
+    Dir.chdir(app_dir) { sh("xcodegen", "generate") }
+
+    update_code_signing_settings(
+      path: project,
+      use_automatic_signing: false,
+      team_id: team_id,
+      bundle_identifier: bundle_id,
+      code_sign_identity: "Apple Distribution",
+      profile_name: lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING][bundle_id]
+    )
+
+    build_number = latest_testflight_build_number(app_identifier: bundle_id, initial_build_number: 0) + 1
+
+    build_app(
+      project: project,
+      scheme: app,
+      export_method: "app-store",
+      output_directory: File.expand_path("../build", __dir__),
+      xcargs: "CURRENT_PROJECT_VERSION=#{build_number}"
+    )
+
+    upload_to_testflight(
+      app_identifier: bundle_id,
+      skip_waiting_for_build_processing: true
+    )
+  end
+end

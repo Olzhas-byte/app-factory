@@ -1,0 +1,45 @@
+# Каталог готовых модулей. Claude выбирает из него по SPEC.md приложения.
+# status: stable = собран и проверен на CI; draft = написан, но ещё не прошёл сборку.
+# Нового модуля нет в списке — сначала пишем его в Packages/FactoryKit, потом добавляем сюда.
+
+modules:
+  - id: core
+    product: FactoryCore
+    status: draft
+    use_when: всегда
+    gives: AppConfig (название, ссылки, почта поддержки, версия), Log
+
+  - id: analytics
+    product: FactoryAnalytics
+    status: draft
+    use_when: всегда
+    gives: Analytics.shared.track(...), протокол AnalyticsProvider, вывод событий в лог
+    notes: Сторонний сервис подключается отдельным провайдером, код приложения не меняется.
+
+  - id: design
+    product: FactoryDesign
+    status: draft
+    use_when: всегда
+    gives: Theme и пресеты, .theme(), кнопки .factoryPrimary / .factorySecondary, .factoryCard(), .factoryScreen()
+
+  - id: onboarding
+    product: FactoryOnboarding
+    status: draft
+    use_when: приложению нужно объяснить себя на первом запуске
+    gives: OnboardingView со страницами (иконка, заголовок, текст)
+
+  - id: purchases
+    product: FactoryPurchases
+    status: draft
+    use_when: есть подписка или разовая покупка
+    gives: PurchaseStore (StoreKit 2, без сервера), PaywallView
+    needs: продукты, созданные в App Store Connect; ссылки на Terms и Privacy в AppConfig
+
+# Очередь: что писать следующим, когда понадобится первому приложению.
+planned:
+  - storage      # SwiftData-обёртка и настройки
+  - ai           # клиент к LLM через свой прокси, ключ не лежит в приложении
+  - voice        # запись и распознавание речи
+  - camera       # съёмка и выбор фото
+  - notifications
+  - settings     # экран настроек: поддержка, оценка, ссылки, восстановление покупок

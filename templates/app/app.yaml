@@ -1,0 +1,11 @@
+# Паспорт приложения. Его читают Claude и CI.
+name: __APP_NAME__
+display_name: "__DISPLAY_NAME__"
+bundle_id: __BUNDLE_ID__
+design: minimal
+modules:
+  - core
+  - analytics
+  - design
+  - onboarding
+status: draft # draft | testflight | review | live

@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Folder name in apps/ (empty = everything)"
+        required: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.plan.outputs.apps }}
+      kit: ${{ steps.plan.outputs.kit }}
+      template: ${{ steps.plan.outputs.template }}
+      any: ${{ steps.plan.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ONLY: ${{ inputs.app }}
+        run: bash scripts/ci-plan.sh
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          APPS: ${{ needs.plan.outputs.apps }}
+          KIT: ${{ needs.plan.outputs.kit }}
+          TEMPLATE: ${{ needs.plan.outputs.template }}
+        run: bash scripts/ci-build.sh

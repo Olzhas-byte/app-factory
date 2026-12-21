@@ -1,0 +1,37 @@
+name: TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Folder name in apps/"
+        required: true
+      bootstrap:
+        description: "First upload of this app: create its signing certificate and profile"
+        type: boolean
+        default: false
+
+concurrency:
+  group: testflight-${{ inputs.app }}
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v xcodegen >/dev/null || brew install xcodegen
+      - env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_BOOTSTRAP: ${{ inputs.bootstrap }}
+          APP: ${{ inputs.app }}
+        run: fastlane beta app:"$APP"
