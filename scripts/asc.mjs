@@ -370,6 +370,83 @@ const commands = {
     console.log("Review contact saved.");
   },
 
+  // Turns countries on or off: territories <bundle id> off DEU,FRA or "eu" for the whole EU.
+  async territories(identifier, state, list) {
+    if (!identifier || !["on", "off"].includes(state) || !list) fail("Usage: territories <bundle id> <on|off> <eu|CODE,CODE>");
+    const eu = "AUT,BEL,BGR,HRV,CYP,CZE,DNK,EST,FIN,FRA,DEU,GRC,HUN,IRL,ITA,LVA,LTU,LUX,MLT,NLD,POL,PRT,ROU,SVK,SVN,ESP,SWE";
+    const codes = new Set((list === "eu" ? eu : list).split(","));
+    const config = loadConfig();
+    const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
+    const app = apps.data.find((item) => item.attributes.bundleId === identifier);
+    if (!app) fail(`No app record for ${identifier}`);
+    const availability = await api(config, "GET", `/v1/apps/${app.id}/appAvailabilityV2`);
+    const path = `/v2/appAvailabilities/${availability.data.id}/territoryAvailabilities?include=territory&limit=200`;
+    const available = state === "on";
+    const items = await api(config, "GET", path);
+    for (const item of items.data) {
+      if (!codes.has(item.relationships.territory.data.id) || item.attributes.available === available) continue;
+      await api(config, "PATCH", `/v1/territoryAvailabilities/${item.id}`, {
+        data: { type: "territoryAvailabilities", id: item.id, attributes: { available } },
+      });
+    }
+    const after = await api(config, "GET", path);
+    const off = after.data.filter((item) => !item.attributes.available).map((item) => item.relationships.territory.data.id);
+    console.log(`Available in ${after.data.length - off.length} countries. Off: ${off.sort().join(", ")}`);
+  },
+
+  // Attaches a build to the version being prepared. Does not submit anything.
+  async attach(identifier, number) {
+    if (!identifier || !number) fail("Usage: attach <bundle id> <build number>");
+    const config = loadConfig();
+    const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
+    const app = apps.data.find((item) => item.attributes.bundleId === identifier);
+    if (!app) fail(`No app record for ${identifier}`);
+    const versions = await api(config, "GET", `/v1/apps/${app.id}/appStoreVersions`);
+    const version = versions.data.find((item) => item.attributes.appStoreState === "PREPARE_FOR_SUBMISSION");
+    if (!version) fail("No version in Prepare for Submission");
+    const builds = await api(config, "GET", `/v1/builds?filter[app]=${app.id}&filter[version]=${number}`);
+    const build = builds.data.find((item) => item.attributes.processingState === "VALID");
+    if (!build) fail(`Build ${number} is not ready`);
+    await api(config, "PATCH", `/v1/appStoreVersions/${version.id}/relationships/build`, { data: { type: "builds", id: build.id } });
+    console.log(`Build ${number} attached to version ${version.attributes.versionString}`);
+  },
+
+  // Sends the prepared version to Apple review. Only on the owner's direct command.
+  async submit(identifier) {
+    if (!identifier) fail("Usage: submit <bundle id>");
+    const config = loadConfig();
+    const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
+    const app = apps.data.find((item) => item.attributes.bundleId === identifier);
+    if (!app) fail(`No app record for ${identifier}`);
+    const versions = await api(config, "GET", `/v1/apps/${app.id}/appStoreVersions`);
+    const version = versions.data.find((item) => item.attributes.appStoreState === "PREPARE_FOR_SUBMISSION");
+    if (!version) fail("No version in Prepare for Submission");
+    const open = await api(config, "GET", `/v1/reviewSubmissions?filter[app]=${app.id}&filter[state]=READY_FOR_REVIEW`);
+    const submission = open.data[0] ?? (await api(config, "POST", "/v1/reviewSubmissions", {
+      data: {
+        type: "reviewSubmissions",
+        attributes: { platform: "IOS" },
+        relationships: { app: { data: { type: "apps", id: app.id } } },
+      },
+    })).data;
+    const items = await api(config, "GET", `/v1/reviewSubmissions/${submission.id}/items`);
+    if (items.data.length === 0) {
+      await api(config, "POST", "/v1/reviewSubmissionItems", {
+        data: {
+          type: "reviewSubmissionItems",
+          relationships: {
+            reviewSubmission: { data: { type: "reviewSubmissions", id: submission.id } },
+            appStoreVersion: { data: { type: "appStoreVersions", id: version.id } },
+          },
+        },
+      });
+    }
+    const sent = await api(config, "PATCH", `/v1/reviewSubmissions/${submission.id}`, {
+      data: { type: "reviewSubmissions", id: submission.id, attributes: { submitted: true } },
+    });
+    console.log(`Submitted for review: ${sent.data.attributes.state}`);
+  },
+
   // Any API call, for exploring: raw GET /v1/apps, raw PATCH /v1/... body.json
   async raw(method, path, bodyFile) {
     if (!method || !path) fail("Usage: raw <METHOD> <path> [body.json]");

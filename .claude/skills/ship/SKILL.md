@@ -13,17 +13,16 @@ description: Выгрузить приложение фабрики в TestFligh
 2. В репозитории приложения `main` зелёный.
 3. Запись приложения с этим bundle id есть в App Store Connect. Если нет — её создаёт владелец в браузере (Apps → «+» → New App); дать ему название, bundle id и SKU.
 4. Иконка заменена с заглушки (1024×1024, без прозрачности), тексты разрешений на месте.
-5. Есть покупки — на пейволе ссылки на Terms и Privacy и кнопка восстановления.
+5. Внутри приложения открывается политика конфиденциальности (`privacyPolicyURL` в `AppContent.swift` не `nil`), есть `Sources/PrivacyInfo.xcprivacy` с причинами для всех используемых API и экран лицензий сторонних библиотек.
+6. Есть покупки — на пейволе ссылки на Terms и Privacy и кнопка восстановления.
 
 ## Запуск
 
-Первая выгрузка приложения (создаёт сертификат и профиль):
+Профили подписи создаются сами, в том числе для расширений из `extensions` в `app.yaml` (их bundle id сначала зарегистрировать: `node scripts/asc.mjs bundle <id> <имя>`):
 
 ```
-gh workflow run testflight.yml -R <owner>/app-factory -f app=<Name> -f bootstrap=true
+gh workflow run testflight.yml -R <owner>/app-factory -f app=<Name>
 ```
-
-Следующие — без `bootstrap`.
 
 Следить: `gh run watch -R <owner>/app-factory`, при ошибке `gh run view --log-failed`.
 
@@ -33,4 +32,6 @@ gh workflow run testflight.yml -R <owner>/app-factory -f app=<Name> -f bootstrap
 - Сказать владельцу номер сборки и что она появится в TestFlight после обработки Apple.
 - Запустить навык `harvest`.
 
-Отправка на ревью в App Store этим навыком не делается — только по прямой команде владельца.
+## App Store
+
+Только по прямой команде владельца. Порядок: `listing`, `screenshots`, `review` (контакт), `territories`, `attach`, `submit` — всё командами `node scripts/asc.mjs`.
