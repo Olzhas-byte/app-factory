@@ -6,6 +6,6 @@ apps:
     repo: Olzhas-byte/Soz
     bundle_id: com.olzhasbyte.soz
     factory_kit: 0.1.0
-    status: draft
+    status: testflight
     about: офлайн-диктофон с расшифровкой Whisper на устройстве (русский, английский, казахский)
     harvest_candidates: запись звука, проигрыватель, расшифровка через WhisperKit

@@ -7,6 +7,8 @@
 //   node scripts/asc.mjs check                    list apps the key can see
 //   node scripts/asc.mjs bundle <id> <name>       register a bundle id (no-op if it exists)
 //   node scripts/asc.mjs cert                     create the distribution certificate once
+//   node scripts/asc.mjs testers <id>             internal TestFlight group with the whole team
+//   node scripts/asc.mjs builds <id>              uploaded builds and their state
 //   node scripts/asc.mjs secrets                  push everything to the factory repo as secrets
 import { execFileSync } from "node:child_process";
 import { createPrivateKey, randomBytes, sign } from "node:crypto";
@@ -113,6 +115,63 @@ const commands = {
     if (!team) fail(`Could not read the team id from: ${subject}`);
     writeFileSync(join(home, "team.txt"), team);
     console.log(`Distribution certificate created: ${created.data.attributes.name}, expires ${created.data.attributes.expirationDate}`);
+  },
+
+  // Creates the internal TestFlight group for an app and adds every team member to it.
+  async testers(identifier) {
+    if (!identifier) fail("Usage: testers <bundle id>");
+    const config = loadConfig();
+    const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
+    const app = apps.data.find((item) => item.attributes.bundleId === identifier);
+    if (!app) fail(`No app record for ${identifier}`);
+
+    const groups = await api(config, "GET", `/v1/apps/${app.id}/betaGroups?limit=50`);
+    let group = groups.data.find((item) => item.attributes.isInternalGroup);
+    if (!group) {
+      const created = await api(config, "POST", "/v1/betaGroups", {
+        data: {
+          type: "betaGroups",
+          attributes: { name: "Team", isInternalGroup: true, hasAccessToAllBuilds: true },
+          relationships: { app: { data: { type: "apps", id: app.id } } },
+        },
+      });
+      group = created.data;
+      console.log("Created internal group: Team");
+    }
+
+    const users = await api(config, "GET", "/v1/users?limit=50");
+    for (const user of users.data) {
+      const { username, firstName, lastName } = user.attributes;
+      const existing = await api(config, "GET", `/v1/betaTesters?filter[email]=${encodeURIComponent(username)}`);
+      if (existing.data.length > 0) {
+        await api(config, "POST", `/v1/betaGroups/${group.id}/relationships/betaTesters`, {
+          data: existing.data.map((tester) => ({ type: "betaTesters", id: tester.id })),
+        });
+      } else {
+        await api(config, "POST", "/v1/betaTesters", {
+          data: {
+            type: "betaTesters",
+            attributes: { email: username, firstName, lastName },
+            relationships: { betaGroups: { data: [{ type: "betaGroups", id: group.id }] } },
+          },
+        });
+      }
+      console.log(`Added tester: ${firstName} ${lastName}`);
+    }
+  },
+
+  // Shows uploaded builds of an app and their processing state.
+  async builds(identifier) {
+    if (!identifier) fail("Usage: builds <bundle id>");
+    const config = loadConfig();
+    const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
+    const app = apps.data.find((item) => item.attributes.bundleId === identifier);
+    if (!app) fail(`No app record for ${identifier}`);
+    const builds = await api(config, "GET", `/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=5`);
+    if (builds.data.length === 0) console.log("No builds visible yet.");
+    for (const build of builds.data) {
+      console.log(`build ${build.attributes.version}  ${build.attributes.processingState}  uploaded ${build.attributes.uploadedDate}`);
+    }
   },
 
   async secrets() {

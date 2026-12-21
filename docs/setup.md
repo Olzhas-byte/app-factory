@@ -8,6 +8,7 @@
 - [x] Зелёная сборка на `macos-26`: тесты FactoryKit и сборка приложения из шаблона
 - [x] Командный ключ App Store Connect API «App Factory», роль «Менеджер приложения»
 - [x] Сертификат Apple Distribution, создан без Mac скриптом `scripts/asc.mjs cert`, действует до 2027-12-21
+- [x] Первая выгрузка в TestFlight прошла целиком (Soz, сборка 1)
 - [x] Секреты репозитория фабрики: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT`, `APPLE_TEAM_ID`, `DIST_CERT_P12`, `DIST_CERT_PASSWORD`
 
 ## Где лежат исходники секретов
@@ -23,6 +24,7 @@
 1. `node scripts/asc.mjs bundle <bundle id> <название>` — регистрирует идентификатор.
 2. Запись приложения в App Store Connect создаётся только через сайт (Приложения → «+» → Новое приложение). Название должно быть уникальным во всём App Store.
 3. `gh workflow run testflight.yml -R <owner>/app-factory -f app=<Name>`.
+4. `node scripts/asc.mjs testers <bundle id>` — внутренняя группа TestFlight со всей командой; `asc.mjs builds <bundle id>` показывает состояние сборок.
 
 Шаги 1 и 3 требуют ноутбука с папкой `.app-factory` только для шага 1; шаг 3 работает откуда угодно.
 
