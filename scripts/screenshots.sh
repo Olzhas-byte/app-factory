@@ -41,13 +41,35 @@ xcrun simctl status_bar "$device" override --time "9:41" --batteryState charged 
   --cellularBars 4 --wifiBars 3 --dataNetwork wifi || true
 xcrun simctl install "$device" "$derived/Build/Products/Debug-iphonesimulator/$name.app"
 
+# True while the app still shows its empty white launch screen: a busy runner can need
+# much longer than usual, and a white picture must never reach the store.
+is_blank() {
+  local pixel="${RUNNER_TEMP:-/tmp}/pixel.bmp"
+  sips -s format bmp -z 1 1 "$1" --out "$pixel" >/dev/null
+  local red
+  red="$(tail -c 4 "$pixel" | od -An -tu1 | awk '{print $1}')"
+  [ "$red" -gt 235 ]
+}
+
 for language in $languages; do
   index=1
   for screen in $screens; do
     xcrun simctl terminate "$device" "$bundle_id" 2>/dev/null || true
     xcrun simctl launch "$device" "$bundle_id" -demo "$screen" -AppleLanguages "($language)" -AppleLocale "$language"
+    file="$out_dir/${language}-${index}-${screen}.png"
+    waited=6
     sleep 6
-    xcrun simctl io "$device" screenshot "$out_dir/${language}-${index}-${screen}.png"
+    xcrun simctl io "$device" screenshot "$file"
+    while is_blank "$file"; do
+      if [ "$waited" -ge 60 ]; then
+        echo "$language $screen is still blank after ${waited}s" >&2
+        exit 1
+      fi
+      sleep 4
+      waited=$((waited + 4))
+      xcrun simctl io "$device" screenshot "$file"
+    done
+    echo "READY $language $screen after ${waited}s"
     index=$((index + 1))
   done
 done
