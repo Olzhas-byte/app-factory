@@ -330,6 +330,46 @@ const commands = {
     }
   },
 
+  // Contact for the Apple reviewer. The name and email come from the account holder's
+  // App Store Connect user; the phone is an argument so that it never lands in a repository.
+  async review(identifier, phone, notesFile) {
+    if (!identifier || !phone) fail("Usage: review <bundle id> <phone> [notes.txt]");
+    const config = loadConfig();
+    const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
+    const app = apps.data.find((item) => item.attributes.bundleId === identifier);
+    if (!app) fail(`No app record for ${identifier}`);
+    const versions = await api(config, "GET", `/v1/apps/${app.id}/appStoreVersions?include=appStoreReviewDetail`);
+    const version = versions.data.find((item) => item.attributes.appStoreState === "PREPARE_FOR_SUBMISSION");
+    if (!version) fail("No version in Prepare for Submission");
+    const users = await api(config, "GET", "/v1/users?limit=50");
+    const owner = users.data.find((user) => user.attributes.roles.includes("ACCOUNT_HOLDER"));
+    if (!owner) fail("No account holder among the users");
+
+    const attributes = {
+      contactFirstName: owner.attributes.firstName,
+      contactLastName: owner.attributes.lastName,
+      contactEmail: owner.attributes.username,
+      contactPhone: phone,
+      demoAccountRequired: false,
+      notes: notesFile ? readFileSync(notesFile, "utf8").trim() : null,
+    };
+    const existing = version.relationships?.appStoreReviewDetail?.data;
+    if (existing) {
+      await api(config, "PATCH", `/v1/appStoreReviewDetails/${existing.id}`, {
+        data: { type: "appStoreReviewDetails", id: existing.id, attributes },
+      });
+    } else {
+      await api(config, "POST", "/v1/appStoreReviewDetails", {
+        data: {
+          type: "appStoreReviewDetails",
+          attributes,
+          relationships: { appStoreVersion: { data: { type: "appStoreVersions", id: version.id } } },
+        },
+      });
+    }
+    console.log("Review contact saved.");
+  },
+
   // Any API call, for exploring: raw GET /v1/apps, raw PATCH /v1/... body.json
   async raw(method, path, bodyFile) {
     if (!method || !path) fail("Usage: raw <METHOD> <path> [body.json]");
