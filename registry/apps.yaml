@@ -1,9 +1,11 @@
 # Портфель: все приложения, выпущенные фабрикой. Дополняется навыком new-app, статус меняет ship.
 # status: draft | testflight | review | live
 
-apps: []
-# - name: ExpenseVoice
-#   repo: Olzhas-byte/ExpenseVoice
-#   bundle_id: com.olzhasbyte.expensevoice
-#   factory_kit: 0.1.0
-#   status: draft
+apps:
+  - name: Soz
+    repo: Olzhas-byte/Soz
+    bundle_id: com.olzhasbyte.soz
+    factory_kit: 0.1.0
+    status: draft
+    about: офлайн-диктофон с расшифровкой Whisper на устройстве (русский, английский, казахский)
+    harvest_candidates: запись звука, проигрыватель, расшифровка через WhisperKit
