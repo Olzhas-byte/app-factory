@@ -14,7 +14,7 @@ fi
 
 # An app may fetch what it cannot keep in its repository (prebuilt frameworks and the like).
 if [ -f scripts/prepare.sh ]; then
-  bash scripts/prepare.sh
+  bash scripts/prepare.sh simulator
 fi
 
 command -v xcodegen >/dev/null || brew install xcodegen
