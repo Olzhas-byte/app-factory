@@ -41,7 +41,7 @@ node scripts/new-app.mjs <Name> --display "<Название на экране>"
 
 ## 4. Репозиторий
 
-В папке приложения: `git init -b main`, первый коммит, затем
+В папке приложения: `git init -b main`, затем скрытая почта, иначе в публичной истории окажется настоящая: `git config user.email "$(gh api user --jq .id)+$(gh api user --jq .login)@users.noreply.github.com"`. После этого первый коммит и
 
 ```
 gh repo create <owner>/<Name> --public|--private --source . --push
