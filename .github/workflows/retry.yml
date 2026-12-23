@@ -1,0 +1,43 @@
+# Starts a run again when GitHub found no Mac for it. Works without anyone's computer.
+# An upload that failed for a reason of its own is left alone.
+name: Retry without a Mac
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "Id of a run in this repository"
+        required: true
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run }}
+    steps:
+      - run: |
+          tries=0
+          while true; do
+            state="$(gh run view "$RUN" --json status,conclusion --jq '.status + " " + .conclusion' || true)"
+            case "$state" in
+              "completed success") echo "done $(date -u +%H:%M)"; exit 0 ;;
+              completed*)
+                if gh run view "$RUN" | grep -q "not acquired by Runner" && [ "$tries" -lt 15 ]; then
+                  tries=$((tries + 1))
+                  echo "no Mac, start $tries again $(date -u +%H:%M)"
+                  gh run rerun "$RUN" --failed || true
+                  sleep 30
+                else
+                  echo "stopped: $state"; exit 1
+                fi ;;
+            esac
+            sleep 30
+          done
