@@ -9,3 +9,10 @@ apps:
     status: live
     about: офлайн-диктофон с расшифровкой Whisper на устройстве (русский, английский, казахский)
     harvest_candidates: запись звука, проигрыватель, расшифровка через WhisperKit
+
+  - name: HandmadeChef
+    repo: Olzhas-byte/HandmadeChef
+    bundle_id: com.olzhasbyte.handmadechef
+    engine: godot 4.8-stable # без FactoryKit; fastlane под Godot ещё не настроен
+    status: draft
+    about: 3D-игра про повара от первого лица, что нарезал, то и в тарелке
