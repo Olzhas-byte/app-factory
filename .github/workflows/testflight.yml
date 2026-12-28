@@ -11,15 +11,41 @@ on:
       ref:
         description: "Branch or tag of the app repository"
         default: main
+      task:
+        description: "upload: build and send. testers: show the state of the builds and let the account holder test them"
+        type: choice
+        options: [upload, testers]
+        default: upload
 
 concurrency:
-  group: testflight-${{ inputs.app }}
+  group: testflight-${{ inputs.app }}-${{ inputs.task }}
 
 permissions:
   contents: read
 
 jobs:
+  testers:
+    if: inputs.task == 'testers'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/${{ inputs.app }}
+          ref: ${{ inputs.ref }}
+          path: app
+          token: ${{ secrets.APPS_TOKEN || github.token }}
+      - env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+        run: |
+          bundle="$(sed -n 's/^bundle_id: *//p' app/app.yaml)"
+          node scripts/asc.mjs builds "$bundle"
+          node scripts/asc.mjs testers "$bundle" owner
   upload:
+    if: inputs.task != 'testers'
     runs-on: macos-26
     timeout-minutes: 45
     steps:

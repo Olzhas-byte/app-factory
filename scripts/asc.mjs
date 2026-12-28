@@ -7,7 +7,7 @@
 //   node scripts/asc.mjs check                    list apps the key can see
 //   node scripts/asc.mjs bundle <id> <name>       register a bundle id (no-op if it exists)
 //   node scripts/asc.mjs cert                     create the distribution certificate once
-//   node scripts/asc.mjs testers <id>             internal TestFlight group with the whole team
+//   node scripts/asc.mjs testers <id> [owner]     internal TestFlight group with the whole team, or only the account holder
 //   node scripts/asc.mjs builds <id>              uploaded builds and their state
 //   node scripts/asc.mjs secrets                  push everything to the factory repo as secrets
 import { execFileSync } from "node:child_process";
@@ -27,11 +27,25 @@ function fail(message) {
 }
 
 function loadConfig() {
+  // On CI the key comes from the secrets of this repository.
+  if (process.env.ASC_KEY_CONTENT) {
+    const key = Buffer.from(process.env.ASC_KEY_CONTENT, "base64").toString("utf8");
+    return { keyId: process.env.ASC_KEY_ID, issuerId: process.env.ASC_ISSUER_ID, key };
+  }
   const path = join(home, "asc.json");
   if (!existsSync(path)) fail(`Missing ${path}`);
   const config = JSON.parse(readFileSync(path, "utf8"));
   config.key = readFileSync(join(home, config.keyFile), "utf8");
   return config;
+}
+
+// The logs of this repository are public: names and addresses must not show up there, not even in an error.
+function hide(...values) {
+  if (!process.env.GITHUB_ACTIONS) return;
+  for (const value of values.filter(Boolean)) {
+    console.log(`::add-mask::${value}`);
+    console.log(`::add-mask::${encodeURIComponent(value)}`);
+  }
 }
 
 function base64url(value) {
@@ -118,8 +132,8 @@ const commands = {
   },
 
   // Creates the internal TestFlight group for an app and adds every team member to it.
-  async testers(identifier) {
-    if (!identifier) fail("Usage: testers <bundle id>");
+  async testers(identifier, who) {
+    if (!identifier) fail("Usage: testers <bundle id> [owner]");
     const config = loadConfig();
     const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
     const app = apps.data.find((item) => item.attributes.bundleId === identifier);
@@ -140,8 +154,11 @@ const commands = {
     }
 
     const users = await api(config, "GET", "/v1/users?limit=50");
-    for (const user of users.data) {
+    const chosen = users.data.filter((user) => who !== "owner" || user.attributes.roles.includes("ACCOUNT_HOLDER"));
+    if (chosen.length === 0) fail("Nobody to add");
+    for (const user of chosen) {
       const { username, firstName, lastName } = user.attributes;
+      hide(username, firstName, lastName);
       const existing = await api(config, "GET", `/v1/betaTesters?filter[email]=${encodeURIComponent(username)}`);
       if (existing.data.length > 0) {
         await api(config, "POST", `/v1/betaGroups/${group.id}/relationships/betaTesters`, {
@@ -156,7 +173,7 @@ const commands = {
           },
         });
       }
-      console.log(`Added tester: ${firstName} ${lastName}`);
+      console.log(who === "owner" ? "Added tester: the account holder" : `Added tester: ${firstName} ${lastName}`);
     }
   },
 
