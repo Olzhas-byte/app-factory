@@ -199,7 +199,8 @@ const commands = {
     const builds = await api(config, "GET", `/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=5`);
     if (builds.data.length === 0) console.log("No builds visible yet.");
     for (const build of builds.data) {
-      console.log(`build ${build.attributes.version}  ${build.attributes.processingState}  uploaded ${build.attributes.uploadedDate}`);
+      const beta = await api(config, "GET", `/v1/builds/${build.id}/buildBetaDetail`);
+      console.log(`build ${build.attributes.version}  ${build.attributes.processingState}  ${beta.data?.attributes.internalBuildState}  uploaded ${build.attributes.uploadedDate}`);
     }
   },
 

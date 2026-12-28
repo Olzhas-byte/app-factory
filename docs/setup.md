@@ -26,6 +26,8 @@
 3. `gh workflow run testflight.yml -R <owner>/app-factory -f app=<Name>`.
 4. `node scripts/asc.mjs testers <bundle id>` — внутренняя группа TestFlight со всей командой; `asc.mjs builds <bundle id>` показывает состояние сборок.
 
+Без ноутбука: для игры на Godot шаг 1 делает сама выгрузка, а шаг 4 — тот же `testflight.yml` с `task=testers` (добавляет только владельца аккаунта; журнал открытый, имён и почты в нём нет).
+
 Шаги 1 и 3 требуют ноутбука с папкой `.app-factory` только для шага 1; шаг 3 работает откуда угодно.
 
 ## Через год

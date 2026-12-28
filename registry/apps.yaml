@@ -13,6 +13,6 @@ apps:
   - name: HandmadeChef
     repo: Olzhas-byte/HandmadeChef
     bundle_id: com.olzhasbyte.handmadechef
-    engine: godot 4.8-stable # без FactoryKit; fastlane под Godot ещё не настроен
-    status: draft
+    engine: godot 4.8-stable # без FactoryKit; проект для Xcode делает её scripts/ios_project.sh
+    status: testflight
     about: 3D-игра про повара от первого лица, что нарезал, то и в тарелке
