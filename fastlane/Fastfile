@@ -15,7 +15,9 @@ platform :ios do
     app = passport.fetch("name")
     bundle_id = passport.fetch("bundle_id")
     team_id = ENV.fetch("APPLE_TEAM_ID")
-    project = File.join(app_dir, "#{app}.xcodeproj")
+    # A game brings its own script that makes the Xcode project; everything else is made by XcodeGen.
+    godot = passport["engine"].to_s.start_with?("godot")
+    project = File.join(app_dir, godot ? "build/ios/#{app}.xcodeproj" : "#{app}.xcodeproj")
 
     app_store_connect_api_key(
       key_id: ENV.fetch("ASC_KEY_ID"),
@@ -23,6 +25,18 @@ platform :ios do
       key_content: ENV.fetch("ASC_KEY_CONTENT"),
       is_key_content_base64: true
     )
+
+    # Godot writes the build number into the project, so it has to be known before.
+    if godot
+      unless Spaceship::ConnectAPI::BundleId.find(bundle_id)
+        Spaceship::ConnectAPI::BundleId.create(name: app, platform: "IOS", identifier: bundle_id)
+        UI.success("Registered bundle id #{bundle_id}")
+      end
+      unless Spaceship::ConnectAPI::App.find(bundle_id)
+        UI.user_error!("No app record for #{bundle_id}: the owner creates it in App Store Connect (Apps, +, New App)")
+      end
+    end
+    build_number = latest_testflight_build_number(app_identifier: bundle_id, initial_build_number: 0) + 1
 
     # Temporary keychain; sets MATCH_KEYCHAIN_NAME and MATCH_KEYCHAIN_PASSWORD.
     setup_ci
@@ -54,7 +68,12 @@ platform :ios do
     Dir.chdir(app_dir) do
       # An app may fetch what it cannot keep in its repository.
       sh("bash", "scripts/prepare.sh") if File.exist?("scripts/prepare.sh")
-      sh("xcodegen", "generate")
+      if godot
+        ENV["BUILD_NUMBER"] = build_number.to_s
+        sh("bash", "scripts/ios_project.sh")
+      else
+        sh("xcodegen", "generate")
+      end
     end
 
     targets.each do |target, identifier|
@@ -68,8 +87,6 @@ platform :ios do
         profile_name: profiles.fetch(identifier)
       )
     end
-
-    build_number = latest_testflight_build_number(app_identifier: bundle_id, initial_build_number: 0) + 1
 
     build_app(
       project: project,
