@@ -176,19 +176,15 @@ const commands = {
         console.log("Already in the group");
         continue;
       }
-      if (existing.data.length > 0) {
-        await api(config, "POST", `/v1/betaGroups/${group.id}/relationships/betaTesters`, {
-          data: existing.data.map((tester) => ({ type: "betaTesters", id: tester.id })),
-        });
-      } else {
-        await api(config, "POST", "/v1/betaTesters", {
-          data: {
-            type: "betaTesters",
-            attributes: { email: username, firstName, lastName },
-            relationships: { betaGroups: { data: [{ type: "betaGroups", id: group.id }] } },
-          },
-        });
-      }
+      // Making the tester anew works for a person who already tests another app; linking the old record may not.
+      console.log(`Known tester records: ${existing.data.map((t) => `${t.attributes.inviteType} ${t.attributes.state}`).join(", ") || "none"}`);
+      await api(config, "POST", "/v1/betaTesters", {
+        data: {
+          type: "betaTesters",
+          attributes: { email: username, firstName, lastName },
+          relationships: { betaGroups: { data: [{ type: "betaGroups", id: group.id }] } },
+        },
+      });
       console.log(who === "owner" ? "Added tester: the account holder" : `Added tester: ${firstName} ${lastName}`);
     }
   },
