@@ -153,6 +153,18 @@ const commands = {
       console.log("Created internal group: Team");
     }
 
+    // Apple takes nobody into the group of an app until its first build has been processed.
+    for (let minute = 0; ; minute += 1) {
+      const builds = await api(config, "GET", `/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=1`);
+      const state = builds.data[0]?.attributes.processingState;
+      console.log(`Newest build: ${builds.data[0]?.attributes.version ?? "none"} ${state ?? "not visible yet"}`);
+      if (state === "VALID") break;
+      if (state === "FAILED" || state === "INVALID" || minute >= 15) fail("No build to test");
+      await new Promise((resolve) => setTimeout(resolve, 60_000));
+    }
+
+    const members = await api(config, "GET", `/v1/betaGroups/${group.id}/betaTesters?limit=200`);
+    const inside = new Set(members.data.map((tester) => tester.id));
     const users = await api(config, "GET", "/v1/users?limit=50");
     const chosen = users.data.filter((user) => who !== "owner" || user.attributes.roles.includes("ACCOUNT_HOLDER"));
     if (chosen.length === 0) fail("Nobody to add");
@@ -160,6 +172,10 @@ const commands = {
       const { username, firstName, lastName } = user.attributes;
       hide(username, firstName, lastName);
       const existing = await api(config, "GET", `/v1/betaTesters?filter[email]=${encodeURIComponent(username)}`);
+      if (existing.data.some((tester) => inside.has(tester.id))) {
+        console.log("Already in the group");
+        continue;
+      }
       if (existing.data.length > 0) {
         await api(config, "POST", `/v1/betaGroups/${group.id}/relationships/betaTesters`, {
           data: existing.data.map((tester) => ({ type: "betaTesters", id: tester.id })),
