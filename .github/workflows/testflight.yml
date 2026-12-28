@@ -16,6 +16,11 @@ on:
         type: choice
         options: [upload, testers]
         default: upload
+      mac:
+        description: "The Mac that builds. The Intel one has a queue of its own, for days when GitHub runs out of the others"
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 
 concurrency:
   group: testflight-${{ inputs.app }}-${{ inputs.task }}
@@ -46,7 +51,7 @@ jobs:
           node scripts/asc.mjs testers "$bundle" owner
   upload:
     if: inputs.task != 'testers'
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
