@@ -198,10 +198,32 @@ const commands = {
     const app = apps.data.find((item) => item.attributes.bundleId === identifier);
     if (!app) fail(`No app record for ${identifier}`);
     const versions = await api(config, "GET", `/v1/apps/${app.id}/appStoreVersions`);
+    // What is not there yet answers with an error, and that is an answer too.
+    const get = async (path) => {
+      const response = await fetch(`https://api.appstoreconnect.apple.com${path}`, { headers: { Authorization: `Bearer ${token(config)}` } });
+      return response.ok ? response.json() : null;
+    };
     for (const version of versions.data) {
       const { versionString, appStoreState, releaseType } = version.attributes;
       const build = await api(config, "GET", `/v1/appStoreVersions/${version.id}/build`);
       console.log(`version ${versionString}  ${appStoreState}  build ${build.data?.attributes.version ?? "none"}  release ${releaseType}`);
+      if (appStoreState !== "PREPARE_FOR_SUBMISSION") continue;
+      // Only whether things are there: the log is public.
+      const has = async (path) => Boolean((await get(path))?.data);
+      const pages = await api(config, "GET", `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`);
+      for (const page of pages.data) {
+        const sets = await api(config, "GET", `/v1/appStoreVersionLocalizations/${page.id}/appScreenshotSets?include=appScreenshots`);
+        console.log(`  page ${page.attributes.locale}: description ${page.attributes.description ? "yes" : "no"}, screenshots ${(sets.included ?? []).length}`);
+      }
+      console.log(`  review contact: ${(await has(`/v1/appStoreVersions/${version.id}/appStoreReviewDetail`)) ? "yes" : "no"}`);
+      console.log(`  price: ${(await has(`/v1/apps/${app.id}/appPriceSchedule`)) ? "yes" : "no"}`);
+      console.log(`  countries: ${(await has(`/v1/apps/${app.id}/appAvailabilityV2`)) ? "yes" : "no"}`);
+      const info = await get(`/v1/apps/${app.id}/appInfos?include=ageRatingDeclaration,appInfoLocalizations,primaryCategory`);
+      const parts = info?.included ?? [];
+      console.log(`  names: ${parts.filter((item) => item.type === "appInfoLocalizations").map((item) => `${item.attributes.locale} ${item.attributes.name}`).join(", ")}`);
+      console.log(`  category: ${parts.filter((item) => item.type === "appCategories").map((item) => item.id).join(", ") || "none"}`);
+      const age = parts.find((item) => item.type === "ageRatingDeclaration")?.attributes ?? {};
+      console.log(`  age questions without an answer: ${Object.entries(age).filter(([, value]) => value === null).map(([key]) => key).join(", ") || "none"}`);
     }
     const submissions = await api(config, "GET", `/v1/reviewSubmissions?filter[app]=${app.id}`);
     if (submissions.data.length === 0) console.log("Never sent to review.");
