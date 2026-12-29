@@ -9,6 +9,7 @@
 //   node scripts/asc.mjs cert                     create the distribution certificate once
 //   node scripts/asc.mjs testers <id> [owner]     internal TestFlight group with the whole team, or only the account holder
 //   node scripts/asc.mjs builds <id>              uploaded builds and their state
+//   node scripts/asc.mjs state <id>               versions and reviews in the App Store, only reads
 //   node scripts/asc.mjs secrets                  push everything to the factory repo as secrets
 import { execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, randomBytes, sign } from "node:crypto";
@@ -187,6 +188,24 @@ const commands = {
       });
       console.log(who === "owner" ? "Added tester: the account holder" : `Added tester: ${firstName} ${lastName}`);
     }
+  },
+
+  // Shows how far an app is on its way to the App Store. Only reads.
+  async state(identifier) {
+    if (!identifier) fail("Usage: state <bundle id>");
+    const config = loadConfig();
+    const apps = await api(config, "GET", `/v1/apps?filter[bundleId]=${encodeURIComponent(identifier)}`);
+    const app = apps.data.find((item) => item.attributes.bundleId === identifier);
+    if (!app) fail(`No app record for ${identifier}`);
+    const versions = await api(config, "GET", `/v1/apps/${app.id}/appStoreVersions`);
+    for (const version of versions.data) {
+      const { versionString, appStoreState, releaseType } = version.attributes;
+      const build = await api(config, "GET", `/v1/appStoreVersions/${version.id}/build`);
+      console.log(`version ${versionString}  ${appStoreState}  build ${build.data?.attributes.version ?? "none"}  release ${releaseType}`);
+    }
+    const submissions = await api(config, "GET", `/v1/reviewSubmissions?filter[app]=${app.id}`);
+    if (submissions.data.length === 0) console.log("Never sent to review.");
+    for (const { attributes } of submissions.data) console.log(`review ${attributes.state}  sent ${attributes.submittedDate ?? "never"}`);
   },
 
   // Shows uploaded builds of an app and their processing state.

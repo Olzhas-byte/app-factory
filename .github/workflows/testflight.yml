@@ -48,6 +48,7 @@ jobs:
         run: |
           bundle="$(sed -n 's/^bundle_id: *//p' app/app.yaml)"
           node scripts/asc.mjs builds "$bundle"
+          node scripts/asc.mjs state "$bundle"
           node scripts/asc.mjs testers "$bundle" owner
   upload:
     if: inputs.task != 'testers'
