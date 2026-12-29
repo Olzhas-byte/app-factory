@@ -66,6 +66,8 @@ jobs:
       - if: hashFiles('app/project.godot') == ''
         run: command -v xcodegen >/dev/null || brew install xcodegen
       - env:
+          # A Mac that has just started needs longer than fastlane's three seconds for its first look at the project.
+          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "60"
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
