@@ -267,6 +267,22 @@ const commands = {
       data: { type: "apps", id: app.id, attributes: { contentRightsDeclaration: "DOES_NOT_USE_THIRD_PARTY_CONTENT" } },
     });
 
+    const versions = await api(config, "GET", `/v1/apps/${app.id}/appStoreVersions?include=appStoreVersionLocalizations`);
+    // The first version comes with the app record, an update has to be opened. Apple refuses it while another version is in review.
+    const update = versions.data.some((item) => item.attributes.appStoreState === "READY_FOR_SALE");
+    let version = versions.data.find((item) => item.attributes.appStoreState === "PREPARE_FOR_SUBMISSION");
+    if (!version && update) {
+      const opened = await api(config, "POST", "/v1/appStoreVersions", {
+        data: {
+          type: "appStoreVersions",
+          attributes: { platform: "IOS", versionString: listing.version },
+          relationships: { app: { data: { type: "apps", id: app.id } } },
+        },
+      });
+      version = opened.data;
+      console.log(`Version opened: ${listing.version}`);
+    }
+    if (!version) fail("No version in Prepare for Submission");
     const infos = await api(config, "GET", `/v1/apps/${app.id}/appInfos?include=appInfoLocalizations`);
     const info = infos.data.find((item) => item.attributes.state !== "READY_FOR_DISTRIBUTION") ?? infos.data[0];
     const category = (id) => ({ data: { type: "appCategories", id } });
@@ -282,9 +298,6 @@ const commands = {
     });
     const infoLocalizations = (infos.included ?? []).filter((item) => item.type === "appInfoLocalizations");
 
-    const versions = await api(config, "GET", `/v1/apps/${app.id}/appStoreVersions?include=appStoreVersionLocalizations`);
-    const version = versions.data.find((item) => item.attributes.appStoreState === "PREPARE_FOR_SUBMISSION");
-    if (!version) fail("No version in Prepare for Submission");
     await api(config, "PATCH", `/v1/appStoreVersions/${version.id}`, {
       data: {
         type: "appStoreVersions",
@@ -316,6 +329,8 @@ const commands = {
         promotionalText: text.promotionalText,
         supportUrl: listing.supportUrl,
         marketingUrl: listing.marketingUrl ?? null,
+        // "What's new" exists only for updates.
+        ...(update && text.whatsNew ? { whatsNew: text.whatsNew } : {}),
       };
       // Adding a language to the app info also creates the version page for it, so look again.
       const current = await api(config, "GET", `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`);
