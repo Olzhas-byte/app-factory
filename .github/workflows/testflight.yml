@@ -62,9 +62,9 @@ jobs:
           ref: ${{ inputs.ref }}
           path: app
           token: ${{ secrets.APPS_TOKEN || github.token }}
-      # Homebrew once hung here for half an hour. It usually takes a minute.
-      - run: command -v xcodegen >/dev/null || brew install xcodegen
-        timeout-minutes: 8
+      # Godot makes its Xcode project itself. On the Intel Mac Homebrew needs six minutes here, and once it hung.
+      - if: hashFiles('app/project.godot') == ''
+        run: command -v xcodegen >/dev/null || brew install xcodegen
       - env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
